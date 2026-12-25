@@ -23,6 +23,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Run tests
+        run: python3 -m unittest
+
       - name: Image name
         id: image
         run: |
