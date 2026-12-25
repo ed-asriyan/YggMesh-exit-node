@@ -276,6 +276,28 @@ async def set_routes(table):
         raise OSError(f"Yggdrasil refused the users: {response.get('error')}")
 
 
+class BadRequest(Exception):
+    pass
+
+
+async def read_body(reader, headers):
+    """Reads the body of an HTTP request. uclient-fetch, the client of the
+    routers, always sends it chunked."""
+    chunked = headers.get("transfer-encoding", "").lower() == "chunked"
+    body = b""
+    while True:
+        if chunked:
+            size = (await reader.readline()).split(b";")[0].strip()
+        else:
+            size = b"%x" % int(headers["content-length"]) if headers.get("content-length", "").isdecimal() else b""
+        if not re.fullmatch(rb"[0-9a-fA-F]{1,8}", size) or len(body) + int(size, 16) > MAX_REQUEST:
+            raise BadRequest
+        body += await reader.readexactly(int(size, 16))
+        if not chunked or int(size, 16) == 0:
+            return body
+        await reader.readline()
+
+
 class Daemon:
     def __init__(self, store, key):
         self.store = store
@@ -339,11 +361,10 @@ class Daemon:
         if head[0].split(" ")[:2] != ["POST", "/v1/register"]:
             return "404 Not Found", {"error": "not_found", "message": "Not found"}
         headers = {k.strip().lower(): v.strip() for k, _, v in (h.partition(":") for h in head[1:])}
-        length = headers.get("content-length", "")
-        if not re.fullmatch(r"[0-9]{1,6}", length) or int(length) > MAX_REQUEST:
-            return "400 Bad Request", {"error": "bad_request", "message": "Bad request"}
         try:
-            return "200 OK", await self.register(await reader.readexactly(int(length)), source)
+            return "200 OK", await self.register(await read_body(reader, headers), source)
+        except (BadRequest, asyncio.IncompleteReadError):
+            return "400 Bad Request", {"error": "bad_request", "message": "Bad request"}
         except Refused as e:
             return "200 OK", {"error": e.code, "message": str(e)}
         except (OSError, ValueError, sqlite3.Error) as e:
@@ -365,7 +386,7 @@ class Daemon:
                     f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n".encode() + body
                 )
                 await writer.drain()
-        except (OSError, TimeoutError, asyncio.IncompleteReadError, asyncio.LimitOverrunError):
+        except (OSError, TimeoutError, ValueError, asyncio.IncompleteReadError, asyncio.LimitOverrunError):
             pass
         finally:
             self.connections -= 1

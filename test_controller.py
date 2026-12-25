@@ -1,9 +1,10 @@
+import asyncio
 import tempfile
 import unittest
 from pathlib import Path
 
 import controller
-from controller import IDLE, Refused, Store, node_address, node_ipv4
+from controller import IDLE, BadRequest, Refused, Store, node_address, node_ipv4, read_body
 
 
 def key(n):
@@ -115,6 +116,38 @@ class Registration(unittest.TestCase):
         self.register("ann", 1)
         self.store.db.execute("DELETE FROM users WHERE name = 'ann'")
         self.assertEqual(self.store.table(), {})
+
+
+class Body(unittest.TestCase):
+    def read(self, data, **headers):
+        async def run():
+            reader = asyncio.StreamReader()
+            reader.feed_data(data)
+            reader.feed_eof()
+            return await read_body(reader, {k.replace("_", "-"): v for k, v in headers.items()})
+
+        return asyncio.run(run())
+
+    def test_length(self):
+        self.assertEqual(self.read(b'{"a":1}rest', content_length="7"), b'{"a":1}')
+
+    def test_chunked(self):
+        # What uclient-fetch of OpenWrt 25.12 sends
+        self.assertEqual(self.read(b'1D\r\n{"token":"t","name":"node-x"}\r\n0\r\n\r\n', transfer_encoding="chunked"),
+                         b'{"token":"t","name":"node-x"}')
+        self.assertEqual(self.read(b"2\r\nab\r\n1;x=y\r\nc\r\n0\r\n\r\n", transfer_encoding="chunked"), b"abc")
+
+    def test_bad(self):
+        for data, headers in (
+            (b"", {}),
+            (b"", {"content_length": "-1"}),
+            (b"a" * 5000, {"content_length": "5000"}),
+            (b"zz\r\n", {"transfer_encoding": "chunked"}),
+            (b"ffffffff\r\n", {"transfer_encoding": "chunked"}),
+            ((b"800\r\n" + b"a" * 0x800 + b"\r\n") * 3, {"transfer_encoding": "chunked"}),
+        ):
+            with self.subTest(headers=headers, data=data[:10]), self.assertRaises(BadRequest):
+                self.read(data, **headers)
 
 
 class Config(unittest.TestCase):
