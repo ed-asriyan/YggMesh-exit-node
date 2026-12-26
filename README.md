@@ -53,7 +53,7 @@ With this backup the exit can move to another server: the Yggdrasil address belo
 Keep `YGG_PRIV_KEY` and `EXIT_USERS` as they are: the nodes listed there work as before. Move them to access links one by one if you like.
 
 ## How it works
-[`controller.py`](controller.py) keeps the users and answers the registrations of the nodes on TCP port 17001 of the exit's Yggdrasil address, which a node derives from the public key in the link. Yggdrasil encrypts the requests and guarantees that they come from the key they are about. The controller then gives the new node to the running Yggdrasil-ng (`setTunnelRouting`, from [this fork](https://github.com/ed-asriyan/Yggdrasil-ng/tree/runtime-ckr)) and answers with the exits to use. The nodes repeat the registration every 5 minutes.
+[`controller.py`](controller.py) keeps the users and answers the registrations of the nodes on port 17001 (TCP for routers, UDP for phones) of the exit's Yggdrasil address, which a node derives from the public key in the link. Yggdrasil encrypts the requests and guarantees that they come from the key they are about. The controller then gives the new node to the running Yggdrasil-ng (`setTunnelRouting`, from [this fork](https://github.com/ed-asriyan/Yggdrasil-ng/tree/runtime-ckr)) and answers with the exits to use. The nodes repeat the registration every 5 minutes.
 
 ## Publishing the image (forks)
 The [workflow](.github/workflows/image.yml) publishes `ghcr.io/<owner>/yggmesh-exit-node` with the repository's `GITHUB_TOKEN`: the tag `latest` from `master`, which also deletes the images it replaces, and `access-links` from the branch of that name. After the first run:

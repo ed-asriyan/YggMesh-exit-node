@@ -18,7 +18,9 @@ address, JSON both ways:
   {"exits": [{"public_key": "..."}], "refresh": 300, "devices": 2, "max_devices": 5}
   {"error": "<code>", "message": "<text>"}
 The status is 200 even for a refusal: the client of the routers, uclient-fetch,
-does not show the body of anything else. The node repeats the request every
+does not show the body of anything else. The same JSON in one datagram to UDP
+port 17001 is answered with one datagram: the Android app sends it as a packet
+through its node, for its own sockets are kept out of its VPN. The node repeats the request every
 "refresh" seconds; that keeps its place and tells it about new exits.
 
 Nothing is signed or encrypted here because Yggdrasil does it: the address of the
@@ -328,6 +330,16 @@ class Daemon:
                     log(f"Cannot update the users, trying again: {e!r}")
                 failed = True
 
+    async def answer(self, body, source):
+        """The JSON to answer a registration with, whatever carried it."""
+        try:
+            return await self.register(body, source)
+        except Refused as e:
+            return {"error": e.code, "message": str(e)}
+        except (OSError, ValueError, sqlite3.Error) as e:
+            log(f"Registration failed: {e!r}")
+            return {"error": "internal", "message": "The exit has a problem, it will be tried again"}
+
     async def register(self, body, source):
         try:
             request = json.loads(body)
@@ -362,14 +374,10 @@ class Daemon:
             return "404 Not Found", {"error": "not_found", "message": "Not found"}
         headers = {k.strip().lower(): v.strip() for k, _, v in (h.partition(":") for h in head[1:])}
         try:
-            return "200 OK", await self.register(await read_body(reader, headers), source)
+            body = await read_body(reader, headers)
         except (BadRequest, asyncio.IncompleteReadError):
             return "400 Bad Request", {"error": "bad_request", "message": "Bad request"}
-        except Refused as e:
-            return "200 OK", {"error": e.code, "message": str(e)}
-        except (OSError, ValueError, sqlite3.Error) as e:
-            log(f"Registration failed: {e!r}")
-            return "200 OK", {"error": "internal", "message": "The exit has a problem, it will be tried again"}
+        return "200 OK", await self.answer(body, source)
 
     async def serve_client(self, reader, writer):
         if self.connections >= MAX_CONNECTIONS:
@@ -400,9 +408,33 @@ class Daemon:
                 break
             except OSError:
                 await asyncio.sleep(0.5)
+        await asyncio.get_running_loop().create_datagram_endpoint(
+            lambda: Datagrams(self), local_addr=(str(self.address), PORT)
+        )
         log(f"Registration of devices: [{self.address}]:{PORT}")
         async with server:
             await server.serve_forever()
+
+
+class Datagrams(asyncio.DatagramProtocol):
+    """Registrations over UDP: a datagram with the request, one with the answer."""
+
+    def __init__(self, daemon):
+        self.daemon = daemon
+        self.tasks = set()
+
+    def connection_made(self, transport):
+        self.transport = transport
+
+    def datagram_received(self, data, addr):
+        if len(data) > MAX_REQUEST or len(self.tasks) >= MAX_CONNECTIONS:
+            return
+        task = asyncio.create_task(self.reply(data, addr))
+        self.tasks.add(task)  # the loop itself keeps only a weak reference
+        task.add_done_callback(self.tasks.discard)
+
+    async def reply(self, data, addr):
+        self.transport.sendto(json.dumps(await self.daemon.answer(data, addr[0])).encode(), addr)
 
 
 async def run_daemon():
