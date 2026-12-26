@@ -4,8 +4,9 @@ services:
   # of the nodes here (Crypto-Key Routing), it leaves masqueraded to the
   # server's IP. Users: docker exec yggmesh-exit-node-exit-1 yggmesh-ctl --help
   exit:
-    image: ghcr.io/ed-asriyan/yggmesh-exit-node:latest
-    # Only "latest" is published, so always check for a newer one on "up"
+    # The image of the access-links branch, "latest" is the one of master
+    image: ghcr.io/ed-asriyan/yggmesh-exit-node:access-links
+    # The tag moves with every build, so always check for a newer one on "up"
     pull_policy: always
     restart: unless-stopped
     cap_add:

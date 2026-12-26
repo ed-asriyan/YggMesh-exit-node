@@ -6,7 +6,7 @@ Lightweight Docker Compose stack that runs an outbound internet (clearnet) exit 
 You don't need to clone this repository. Run the setup directly using the raw Compose file:
 ```bash
 YGG_PEERS="tcp://1.2.3.4:12345 tls://5.6.7.8:9012" \
-docker compose -f <(curl -fsSL https://raw.githubusercontent.com/ed-asriyan/yggmesh-exit-node/master/docker-compose.yml) up -d
+docker compose -f <(curl -fsSL https://raw.githubusercontent.com/ed-asriyan/yggmesh-exit-node/access-links/docker-compose.yml) up -d
 ```
 
 | Variable | Required | Description |
@@ -56,7 +56,7 @@ Keep `YGG_PRIV_KEY` and `EXIT_USERS` as they are: the nodes listed there work as
 [`controller.py`](controller.py) keeps the users and answers the registrations of the nodes on TCP port 17001 of the exit's Yggdrasil address, which a node derives from the public key in the link. Yggdrasil encrypts the requests and guarantees that they come from the key they are about. The controller then gives the new node to the running Yggdrasil-ng (`setTunnelRouting`, from [this fork](https://github.com/ed-asriyan/Yggdrasil-ng/tree/runtime-ckr)) and answers with the exits to use. The nodes repeat the registration every 5 minutes.
 
 ## Publishing the image (forks)
-The [workflow](.github/workflows/image.yml) publishes `ghcr.io/<owner>/yggmesh-exit-node:latest` with the repository's `GITHUB_TOKEN` and deletes every other version of the package. After the first run:
+The [workflow](.github/workflows/image.yml) publishes `ghcr.io/<owner>/yggmesh-exit-node` with the repository's `GITHUB_TOKEN`: the tag `latest` from `master`, which also deletes the images it replaces, and `access-links` from the branch of that name. After the first run:
 1. Open the package (your profile → **Packages** → `yggmesh-exit-node`) → **Package settings** and set **Change visibility** to **Public**, so servers can pull it without logging in.
 2. If the cleanup step fails with a permission error, give this repository the **Admin** role under **Manage Actions access** in the same settings.
 

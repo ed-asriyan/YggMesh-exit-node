@@ -1,11 +1,13 @@
 name: Build exit image
 
-# Every push to master rebuilds ghcr.io/<owner>/yggmesh-exit-node:latest
-# and deletes everything else from the package: only "latest" is kept.
+# Every push to master rebuilds ghcr.io/<owner>/yggmesh-exit-node:latest and
+# deletes the images it replaces. A push to the access-links branch publishes
+# the tag "access-links" and touches nothing else.
 on:
   push:
     branches:
       - master
+      - access-links
   workflow_dispatch:
 
 permissions:
@@ -30,6 +32,8 @@ jobs:
         id: image
         run: |
           echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF" = "refs/heads/master" ]; then tag=latest; else tag=${GITHUB_REF_NAME//[^A-Za-z0-9_.-]/-}; fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "package=${GITHUB_REPOSITORY#*/}" | tr '[:upper:]' '[:lower:]' >> "$GITHUB_OUTPUT"
 
       - name: Set up QEMU
@@ -51,12 +55,13 @@ jobs:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ${{ steps.image.outputs.name }}:latest
+          tags: ${{ steps.image.outputs.name }}:${{ steps.image.outputs.tag }}
           # No attestations: they would be extra untagged manifests in the package
           provenance: false
           sbom: false
 
       - name: Delete old versions
+        if: github.ref == 'refs/heads/master'
         uses: dataaxiom/ghcr-cleanup-action@v1
         with:
           package: ${{ steps.image.outputs.package }}
