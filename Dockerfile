@@ -13,8 +13,8 @@ ARG TARGETARCH
 RUN apt-get update \
     && apt-get install -y --no-install-recommends nftables python3 ca-certificates curl \
     && case "$TARGETARCH" in \
-        amd64) sum=PENDING_RELEASE_AMD64 ;; \
-        arm64) sum=PENDING_RELEASE_ARM64 ;; \
+        amd64) sum=761cbc1856e575ee950cc469051d4d26817d0a06f84d081e155215b34ea303e4 ;; \
+        arm64) sum=b3925c966494ac3beaefb0a2d78a1dd9fe56c8ee5fece39017208881d3fea1cd ;; \
         *) echo "No Yggdrasil-ng binary for $TARGETARCH" >&2; exit 1 ;; \
     esac \
     && curl -fsSL -o /usr/local/bin/yggdrasil \
